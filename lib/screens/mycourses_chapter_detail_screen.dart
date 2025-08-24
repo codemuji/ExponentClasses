@@ -35,7 +35,7 @@ class _MyCoursesChapterDetailScreenState
     extends State<MyCoursesChapterDetailScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  final tabs = const ['Materials', 'Questions', 'Videos'];
+  final tabs = const ['Videos'];
   YoutubePlayerController? _ytController;
 
   @override
@@ -52,10 +52,8 @@ class _MyCoursesChapterDetailScreenState
         flags: const YoutubePlayerFlags(autoPlay: false, mute: false),
       );
     }
-
-    // Apply orientation based on initial tab and listen for changes
-    _applyOrientationForIndex(_tabController.index);
-    _tabController.addListener(_handleTabChange);
+    // Only one tab, so always landscape for video
+    _applyOrientationForIndex(0);
   }
 
   @override
@@ -142,33 +140,9 @@ class _MyCoursesChapterDetailScreenState
     );
   }
 
-  Future<List<dynamic>> fetchMaterials() async {
-    final link = widget.materialPdfLink;
-    if (link != null && link.isNotEmpty) {
-      return [
-        {
-          'title': widget.chapterTitle,
-          'desc': 'Material PDF',
-          'url': link,
-        }
-      ];
-    }
-    return [];
-  }
+  
 
-  Future<List<dynamic>> fetchNotes() async {
-    final link = widget.notesPdfLink;
-    if (link != null && link.isNotEmpty) {
-      return [
-        {
-          'title': widget.chapterTitle,
-          'desc': 'Notes PDF',
-          'url': link,
-        }
-      ];
-    }
-    return [];
-  }
+  
 
   Future<List<dynamic>> fetchVideos() async {
     final link = widget.youtubeLink;
@@ -187,55 +161,36 @@ class _MyCoursesChapterDetailScreenState
   @override
   Widget build(BuildContext context) {
     final accent = widget.accent;
-    final bool isVideoTab = _tabController.index == 2;
-
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: isVideoTab
-          ? null
-          : AppBar(
-              backgroundColor: Colors.white,
-              elevation: 0,
-              iconTheme: IconThemeData(color: Colors.grey[900]),
-              title: Text(
-                widget.chapterTitle,
-                style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w700,
-                  color: Colors.grey[900],
-                  fontSize: 16,
-                ),
-              ),
-              bottom: TabBar(
-                controller: _tabController,
-                indicatorColor: accent,
-                labelColor: Colors.grey[900],
-                unselectedLabelColor: Colors.blueGrey,
-                indicatorWeight: 3,
-                labelStyle: GoogleFonts.poppins(fontWeight: FontWeight.w600),
-                tabs: tabs.map((t) => Tab(text: t)).toList(),
-              ),
-            ),
-      body: isVideoTab
-          ? _buildVideoFullScreen(url: widget.youtubeLink)
-          : TabBarView(
-              controller: _tabController,
-              children: [
-                _buildPdfOrFetch(
-                  url: widget.materialPdfLink,
-                  fallbackIcon: Icons.menu_book,
-                  fallbackLabel: 'materials',
-                  fetcher: fetchMaterials,
-                ),
-                _buildPdfOrFetch(
-                  url: widget.notesPdfLink,
-                  fallbackIcon: Icons.note_alt,
-                  fallbackLabel: 'notes',
-                  fetcher: fetchNotes,
-                ),
-                // Placeholder; real video UI rendered in full-screen branch above
-                const SizedBox.shrink(),
-              ],
-            ),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        iconTheme: IconThemeData(color: Colors.grey[900]),
+        title: Text(
+          widget.chapterTitle,
+          style: GoogleFonts.poppins(
+            fontWeight: FontWeight.w700,
+            color: Colors.grey[900],
+            fontSize: 16,
+          ),
+        ),
+        bottom: TabBar(
+          controller: _tabController,
+          indicatorColor: accent,
+          labelColor: Colors.grey[900],
+          unselectedLabelColor: Colors.blueGrey,
+          indicatorWeight: 3,
+          labelStyle: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+          tabs: tabs.map((t) => Tab(text: t)).toList(),
+        ),
+      ),
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          _buildVideoFullScreen(url: widget.youtubeLink),
+        ],
+      ),
     );
   }
 
@@ -292,48 +247,6 @@ class _MyCoursesChapterDetailScreenState
             },
           ),
         );
-      },
-    );
-  }
-
-  Widget _buildPdfOrFetch({
-    required String? url,
-    required IconData fallbackIcon,
-    required String fallbackLabel,
-    required Future<List<dynamic>> Function() fetcher,
-  }) {
-    if (url != null && url.isNotEmpty) {
-      debugPrint('Loading $fallbackLabel via native PDF viewer: $url');
-      return _InlinePdfViewer(
-        url: url,
-        title: widget.chapterTitle,
-        showAppBar: false,
-      );
-    }
-    return FutureBuilder<List<dynamic>>(
-      future: fetcher(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        } else if (snapshot.hasError) {
-          return _buildPlaceholder(fallbackLabel, fallbackIcon);
-        } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          return _buildPlaceholder(fallbackLabel, fallbackIcon);
-        }
-        final data = snapshot.data!;
-        debugPrint(
-            'Fetched ${data.length} $fallbackLabel item(s) from widget values.');
-        if (data.isNotEmpty) {
-          final first = data.first as Map<String, dynamic>;
-          debugPrint('Example $fallbackLabel URL: '
-              '${(first['URL'] ?? first['url'] ?? '').toString()}');
-        }
-        return _buildList(
-            data,
-            widget.accent,
-            fallbackIcon,
-            fallbackLabel.substring(0, 1).toUpperCase() +
-                fallbackLabel.substring(1));
       },
     );
   }

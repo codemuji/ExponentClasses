@@ -1,3 +1,4 @@
+import 'package:edu_rev_app/screens/study_materials_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'practice_tests_screen.dart';
 import 'admission_enquiry_form_screen.dart';
@@ -133,7 +134,8 @@ class HomeScreen extends StatelessWidget {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) => PracticeTestsScreen(),
+                              builder: (context) =>
+                                  const StudyMaterialsScreen(),
                             ),
                           );
                         },
@@ -428,7 +430,7 @@ class HomeScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Offline Admission Enquiry',
+                    ' Admission Enquiry',
                     style: GoogleFonts.poppins(
                       fontWeight: FontWeight.w700,
                       fontSize: 14,
@@ -459,7 +461,7 @@ class HomeScreen extends StatelessWidget {
                 );
               },
               child: Text(
-                'Enquire',
+                'Apply Now',
                 style: GoogleFonts.poppins(
                   fontWeight: FontWeight.w600,
                   fontSize: 10,
