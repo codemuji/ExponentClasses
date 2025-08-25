@@ -173,6 +173,15 @@ class _MyCoursesChapterDetailScreenState
                   Image.network(
                     thumbnailUrl,
                     fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) {
+                      return Container(
+                        color: Colors.grey[300],
+                        child: Center(
+                          child: Icon(Icons.broken_image,
+                              size: 48, color: Colors.grey[500]),
+                        ),
+                      );
+                    },
                   ),
                   Container(
                     color: Colors.black.withOpacity(0.18),
