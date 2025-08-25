@@ -1,29 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
-import 'package:pdfx/pdfx.dart';
+import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:vector_math/vector_math_64.dart' as vm;
-import 'package:flutter/services.dart';
-import 'package:screen_protector/screen_protector.dart';
 
 class MyCoursesChapterDetailScreen extends StatefulWidget {
-  final dynamic subjectId;
   final String chapterTitle;
   final Color accent;
 
-  final String? materialPdfLink;
-  final String? notesPdfLink;
-  final String? youtubeLink;
-
   const MyCoursesChapterDetailScreen({
     super.key,
-    required this.subjectId,
     required this.chapterTitle,
     required this.accent,
-    this.materialPdfLink,
-    this.notesPdfLink,
-    this.youtubeLink,
   });
 
   @override
@@ -36,126 +24,195 @@ class _MyCoursesChapterDetailScreenState
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final tabs = const ['Videos'];
-  YoutubePlayerController? _ytController;
+
+  List<Map<String, dynamic>> videos = [];
+  bool isLoading = true;
+  bool hasError = false;
 
   @override
   void initState() {
     super.initState();
-    debugPrint('[ScreenProtect] Initializing on MyCoursesChapterDetailScreen');
-    // Disable screenshots and screen recording on this screen
-    _enableScreenProtection();
     _tabController = TabController(length: tabs.length, vsync: this);
-    final videoId = YoutubePlayer.convertUrlToId(widget.youtubeLink ?? '');
-    if (videoId != null && videoId.isNotEmpty) {
-      _ytController = YoutubePlayerController(
-        initialVideoId: videoId,
-        flags: const YoutubePlayerFlags(autoPlay: false, mute: false),
-      );
-    }
-    // Only one tab, so always landscape for video
-    _applyOrientationForIndex(0);
+    fetchVideos();
   }
 
-  @override
-  void dispose() {
-    // Restore portrait orientation when leaving this screen
-    SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-    ]);
-    // Re-enable screenshots/recording when leaving the screen
-    _disableScreenProtection();
-    _tabController.removeListener(_handleTabChange);
-    _ytController?.dispose();
-    _tabController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _enableScreenProtection() async {
+  Future<void> fetchVideos() async {
+    debugPrint('Fetching videos from API...');
+    setState(() {
+      isLoading = true;
+      hasError = false;
+    });
     try {
-      await ScreenProtector.preventScreenshotOn();
-      debugPrint('[ScreenProtect] preventScreenshotOn enabled');
-      await ScreenProtector.protectDataLeakageOn();
-      debugPrint('[ScreenProtect] protectDataLeakageOn enabled');
-      // FLAG_SECURE requires flutter_windowmanager; skipped due to build issues
-      debugPrint(
-          '[ScreenProtect] ACTIVE: screenshots and recording should be blocked');
+      final response = await http
+          .get(Uri.parse(
+              'https://indiawebdesigns.in/app/eduapp/user-app/get_grid_videos.php'))
+          .timeout(const Duration(seconds: 10), onTimeout: () {
+        debugPrint('API request timed out');
+        throw Exception('API request timed out');
+      });
+      debugPrint('API raw response: \\${response.body}');
+      final data = json.decode(response.body);
+      if (data['status'] == 'success') {
+        videos = List<Map<String, dynamic>>.from(data['videos']);
+        debugPrint('Fetched videos:');
+        for (var v in videos) {
+          debugPrint(v.toString());
+        }
+      } else {
+        debugPrint('API returned error status');
+        hasError = true;
+      }
     } catch (e) {
-      debugPrint('[ScreenProtect] enable error: $e');
+      debugPrint('Exception in fetchVideos: \\${e.toString()}');
+      hasError = true;
     }
+    setState(() {
+      isLoading = false;
+    });
   }
 
-  Future<void> _disableScreenProtection() async {
-    try {
-      await ScreenProtector.preventScreenshotOff();
-      debugPrint('[ScreenProtect] preventScreenshotOn disabled');
-      await ScreenProtector.protectDataLeakageOff();
-      debugPrint('[ScreenProtect] protectDataLeakageOn disabled');
-      // FLAG_SECURE clear skipped (dependency removed)
-      debugPrint(
-          '[ScreenProtect] INACTIVE: screenshots and recording unblocked');
-    } catch (e) {
-      debugPrint('[ScreenProtect] disable error: $e');
-    }
-  }
-
-  void _handleTabChange() {
-    if (!_tabController.indexIsChanging) {
-      _applyOrientationForIndex(_tabController.index);
-      // Rebuild to reflect UI changes (hide AppBar/TabBar on video tab)
-      if (mounted) setState(() {});
-    }
-  }
-
-  void _applyOrientationForIndex(int index) {
-    if (index == 2) {
-      SystemChrome.setPreferredOrientations(const [
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
-    } else {
-      SystemChrome.setPreferredOrientations(const [
-        DeviceOrientation.portraitUp,
-        DeviceOrientation.portraitDown,
-      ]);
-    }
-  }
-
-  Widget _buildPlaceholder(String label, IconData icon) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 48, color: const Color(0xFF94A3B8)),
-          const SizedBox(height: 12),
-          Text(
-            'No $label available yet',
-            style: GoogleFonts.poppins(
-              color: const Color(0xFF64748B),
-              fontWeight: FontWeight.w500,
-            ),
+  void _showFullScreenVideo(BuildContext context, String videoId) {
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) => Scaffold(
+        backgroundColor: Colors.black,
+        body: SafeArea(
+          child: Stack(
+            children: [
+              Center(
+                child: YoutubePlayer(
+                  controller: YoutubePlayerController(
+                    initialVideoId: videoId,
+                    flags: const YoutubePlayerFlags(
+                      autoPlay: true,
+                      mute: false,
+                    ),
+                  ),
+                  showVideoProgressIndicator: true,
+                  progressIndicatorColor: widget.accent,
+                ),
+              ),
+              Positioned(
+                top: 16,
+                left: 16,
+                child: IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white, size: 32),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
-  
-
-  
-
-  Future<List<dynamic>> fetchVideos() async {
-    final link = widget.youtubeLink;
-    if (link != null && link.isNotEmpty) {
-      return [
-        {
-          'title': widget.chapterTitle,
-          'desc': 'YouTube Video',
-          'url': link,
-        }
-      ];
+  Widget _buildVideoGrid() {
+    if (isLoading) {
+      return const Center(child: CircularProgressIndicator());
     }
-    return [];
+    if (hasError || videos.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.play_circle_fill,
+                size: 48, color: const Color(0xFF94A3B8)),
+            const SizedBox(height: 12),
+            Text(
+              hasError ? 'Failed to load videos' : 'No videos available yet',
+              style: GoogleFonts.poppins(
+                color: const Color(0xFF64748B),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return GridView.builder(
+      padding: const EdgeInsets.all(16),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 16,
+        mainAxisSpacing: 16,
+        childAspectRatio: 16 / 10,
+      ),
+      itemCount: videos.length,
+      itemBuilder: (context, index) {
+        final video = videos[index];
+        final url = video['URL'] ?? '';
+        final videoId = YoutubePlayer.convertUrlToId(url) ?? '';
+        final thumbnailUrl = video['Thumbnail']?.isNotEmpty == true
+            ? video['Thumbnail']
+            : (videoId.isNotEmpty
+                ? 'https://img.youtube.com/vi/$videoId/0.jpg'
+                : 'https://via.placeholder.com/320x180?text=No+Thumbnail');
+
+        return GestureDetector(
+          onTap: () {
+            if (videoId.isNotEmpty) {
+              _showFullScreenVideo(context, videoId);
+            } else {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                    content: Text('Invalid or missing YouTube video URL.')),
+              );
+            }
+          },
+          child: Card(
+            elevation: 4,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Image.network(
+                    thumbnailUrl,
+                    fit: BoxFit.cover,
+                  ),
+                  Container(
+                    color: Colors.black.withOpacity(0.18),
+                  ),
+                  Center(
+                    child: Icon(
+                      Icons.play_circle_fill,
+                      color: Colors.white,
+                      size: 48,
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 8,
+                    left: 8,
+                    right: 8,
+                    child: Text(
+                      video['Title'] ?? '',
+                      style: GoogleFonts.poppins(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                        shadows: [
+                          const Shadow(
+                            blurRadius: 4,
+                            color: Colors.black,
+                            offset: Offset(0, 1),
+                          ),
+                        ],
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -188,248 +245,8 @@ class _MyCoursesChapterDetailScreenState
       body: TabBarView(
         controller: _tabController,
         children: [
-          _buildVideoFullScreen(url: widget.youtubeLink),
+          _buildVideoGrid(),
         ],
-      ),
-    );
-  }
-
-  Widget _buildList(
-      List<dynamic> data, Color accent, IconData icon, String fallback) {
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemCount: data.length,
-      itemBuilder: (context, index) {
-        final item = data[index] as Map<String, dynamic>;
-        final title = (item['Title'] ?? item['title'] ?? fallback).toString();
-        final subtitle = (item['Description'] ?? item['desc'] ?? '').toString();
-        final url = (item['URL'] ?? item['url'] ?? '').toString();
-        return Material(
-          color: Colors.white,
-          elevation: 0,
-          borderRadius: BorderRadius.circular(12),
-          child: ListTile(
-            leading: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: accent.withOpacity(0.12),
-                shape: BoxShape.circle,
-              ),
-              alignment: Alignment.center,
-              child: Icon(icon, color: accent),
-            ),
-            title: Text(
-              title,
-              style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w600, fontSize: 14),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              softWrap: true,
-            ),
-            subtitle: Text(
-              subtitle,
-              style: GoogleFonts.poppins(
-                  fontSize: 12, color: const Color(0xFF64748B)),
-            ),
-            onTap: () {
-              debugPrint('Tapped "$title" -> url: $url');
-              if (url.isNotEmpty &&
-                  (url.startsWith('http://') || url.startsWith('https://'))) {
-                _openPdf(url, title);
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text('No valid URL found for this item')),
-                );
-              }
-            },
-          ),
-        );
-      },
-    );
-  }
-
-  void _openPdf(String url, String title) {
-    debugPrint('Opening PDF in native viewer: $url');
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) =>
-            _InlinePdfViewer(url: url, title: title, showAppBar: true),
-      ),
-    );
-  }
-
-  Widget _buildVideoFullScreen({required String? url}) {
-    if (url != null && url.isNotEmpty && _ytController != null) {
-      return Stack(
-        children: [
-          Positioned.fill(child: YoutubePlayer(controller: _ytController!)),
-          // Circular semi-transparent back button only
-          Positioned(
-            left: 8,
-            top: 8,
-            child: SafeArea(
-              bottom: false,
-              child: Material(
-                color: Colors.black54,
-                shape: const CircleBorder(),
-                child: IconButton(
-                  icon: const Icon(Icons.arrow_back, color: Colors.white),
-                  onPressed: () {
-                    SystemChrome.setPreferredOrientations(const [
-                      DeviceOrientation.portraitUp,
-                      DeviceOrientation.portraitDown,
-                    ]);
-                    Navigator.of(context).maybePop();
-                  },
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    return _buildPlaceholder('videos', Icons.play_circle_fill);
-  }
-}
-
-class _InlinePdfViewer extends StatefulWidget {
-  final String url;
-  final String title;
-  final bool showAppBar;
-  const _InlinePdfViewer({
-    required this.url,
-    required this.title,
-    this.showAppBar = true,
-  });
-
-  @override
-  State<_InlinePdfViewer> createState() => _InlinePdfViewerState();
-}
-
-class _InlinePdfViewerState extends State<_InlinePdfViewer> {
-  PdfControllerPinch? _pdfController;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _init();
-  }
-
-  Future<void> _init() async {
-    try {
-      debugPrint('Pdfx: loading ${widget.url}');
-      final response = await http.get(Uri.parse(widget.url));
-      if (response.statusCode != 200) {
-        throw Exception('HTTP ${response.statusCode}');
-      }
-      final futureDoc = PdfDocument.openData(response.bodyBytes);
-      setState(() {
-        _pdfController = PdfControllerPinch(document: futureDoc);
-      });
-    } catch (e) {
-      debugPrint('Pdfx error: $e');
-      setState(() => _error = e.toString());
-    }
-  }
-
-  @override
-  void dispose() {
-    _pdfController?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final pdfContent = _error != null
-        ? Center(child: Text('Failed to load PDF\n$_error'))
-        : (_pdfController == null)
-            ? const Center(child: CircularProgressIndicator())
-            : PdfViewPinch(controller: _pdfController!);
-
-    final controls = (_pdfController == null)
-        ? const SizedBox.shrink()
-        : Positioned(
-            right: 12,
-            bottom: 12,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _ZoomButton(icon: Icons.zoom_in, onTap: () => _zoomBy(1.2)),
-                const SizedBox(height: 8),
-                _ZoomButton(
-                    icon: Icons.zoom_out, onTap: () => _zoomBy(1 / 1.2)),
-                const SizedBox(height: 8),
-                _ZoomButton(icon: Icons.fit_screen, onTap: _fitToPage),
-              ],
-            ),
-          );
-
-    final body = Stack(
-      children: [
-        Positioned.fill(child: pdfContent),
-        controls,
-      ],
-    );
-
-    if (widget.showAppBar) {
-      return Scaffold(
-        appBar: AppBar(
-          title: Text(
-            widget.title,
-            style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
-          ),
-        ),
-        body: body,
-      );
-    }
-    return body;
-  }
-
-  Future<void> _zoomBy(double factor) async {
-    if (_pdfController == null) return;
-    final controller = _pdfController!;
-    final current = controller.zoomRatio;
-    final newScale = (current * factor).clamp(0.5, 6.0);
-    final rect = controller.viewRect;
-    final destination = vm.Matrix4.compose(
-      vm.Vector3(-rect.left, -rect.top, 0),
-      vm.Quaternion.identity(),
-      vm.Vector3(newScale.toDouble(), newScale.toDouble(), 1),
-    );
-    await controller.goTo(destination: destination);
-  }
-
-  Future<void> _fitToPage() async {
-    if (_pdfController == null) return;
-    final controller = _pdfController!;
-    final pageNum = controller.page;
-    final matrix =
-        controller.calculatePageFitMatrix(pageNumber: pageNum, padding: 16);
-    await controller.goTo(destination: matrix);
-  }
-}
-
-class _ZoomButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-  const _ZoomButton({required this.icon, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.black.withOpacity(0.6),
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Icon(icon, color: Colors.white, size: 20),
-        ),
       ),
     );
   }

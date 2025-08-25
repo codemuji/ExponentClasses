@@ -198,12 +198,8 @@ class MyCoursesChaptersScreen extends StatelessWidget {
                             context,
                             MaterialPageRoute(
                               builder: (_) => MyCoursesChapterDetailScreen(
-                                subjectId: subjectId,
                                 chapterTitle: chapterTitle,
                                 accent: accent,
-                                materialPdfLink: materialPdfLink,
-                                notesPdfLink: notesPdfLink,
-                                youtubeLink: youtubeLink,
                               ),
                             ),
                           );
