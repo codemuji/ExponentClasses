@@ -3,8 +3,8 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
-import 'signup_screen.dart';
-import 'otp_screen.dart';
+
+import 'home_screen.dart';
 import 'package:flutter/services.dart';
 
 class LoginScreen extends HookWidget {
@@ -17,7 +17,9 @@ class LoginScreen extends HookWidget {
     final isValidPhone = useState(false);
 
     // Login API endpoint
-    const apiUrl = 'https://indiawebdesigns.in/app/eduapp/user-app/login.php';
+    const apiUrl =
+        'https://indiawebdesigns.in/app/eduapp/user-app/login_without_otp.php';
+    // const apiUrl = 'https://indiawebdesigns.in/app/eduapp/user-app/login.php';
 
     Future<void> handleLogin() async {
       final phone = phoneController.text.trim();
@@ -72,17 +74,14 @@ class LoginScreen extends HookWidget {
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({'Phone': phone, 'Userphone': phone}),
         );
-        debugPrint(
-            'Login API response: ${response.body}'); // <-- Debug print response
+        debugPrint('Login API response: ${response.body}');
         final data = jsonDecode(response.body);
         if (data['status'] == 'success') {
-          // Pass only phone to OTP screen
+          // Redirect to HomeScreen directly (replace with your HomeScreen import and constructor)
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
-              builder: (context) => OtpScreen(
-                phone: phone,
-              ),
+              builder: (context) => HomeScreen(userData: data['user'] ?? {}),
             ),
           );
         } else {
@@ -97,7 +96,7 @@ class LoginScreen extends HookWidget {
           );
         }
       } catch (e) {
-        debugPrint('Login error: $e'); // <-- Debug print error
+        debugPrint('Login error: $e');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(

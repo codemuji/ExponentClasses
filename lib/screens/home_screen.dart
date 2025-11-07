@@ -1,4 +1,6 @@
+import 'package:edu_rev_app/screens/demo_videos.dart';
 import 'package:edu_rev_app/screens/study_materials_screen.dart';
+import 'package:edu_rev_app/screens/try_a_class_chapters_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'practice_tests_screen.dart';
 import 'admission_enquiry_form_screen.dart';
@@ -135,7 +137,7 @@ class HomeScreen extends StatelessWidget {
                             context,
                             MaterialPageRoute(
                               builder: (context) =>
-                                  const StudyMaterialsScreen(),
+                                  const TryAClassChaptersScreen(),
                             ),
                           );
                         },
